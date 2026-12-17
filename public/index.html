@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Документы по заказам</title>
+  <style>
+    body { font-family: sans-serif; max-width: 960px; margin: 24px auto; padding: 0 12px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+    th { background: #222; color: #fff; }
+    td.num { text-align: right; }
+  </style>
+</head>
+<body>
+  <h1>Документы по заказам</h1>
+
+  <label>Статус:
+    <select id="status">
+      <option value="">Все</option>
+      <option value="new">Новые</option>
+      <option value="paid">Оплаченные</option>
+      <option value="cancelled">Отменённые</option>
+    </select>
+  </label>
+  <a id="export" href="/api/orders/export/xlsx"><button type="button">Экспорт в Excel (.xlsx)</button></a>
+
+  <p id="empty" hidden>Заказов с таким статусом нет.</p>
+  <table id="orders">
+    <thead>
+      <tr><th>Номер</th><th>Дата</th><th>Клиент</th><th>Статус</th><th>Позиций</th><th>Сумма</th><th>PDF</th></tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const LABELS = { new: 'Новый', paid: 'Оплачен', cancelled: 'Отменён' };
+    const select = document.getElementById('status');
+    const exportLink = document.getElementById('export');
+
+    const money = (v) => v.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
+
+    function updateExportLink() {
+      exportLink.href = '/api/orders/export/xlsx' + (select.value ? '?status=' + encodeURIComponent(select.value) : '');
+    }
+
+    function cell(tr, text, cls) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      if (cls) td.className = cls;
+      tr.appendChild(td);
+      return td;
+    }
+
+    async function load() {
+      updateExportLink();
+      const url = '/api/orders' + (select.value ? '?status=' + encodeURIComponent(select.value) : '');
+      const orders = await (await fetch(url)).json();
+      document.getElementById('empty').hidden = orders.length > 0;
+      const body = document.querySelector('#orders tbody');
+      body.innerHTML = '';
+      for (const o of orders) {
+        const tr = document.createElement('tr');
+        cell(tr, o.number);
+        cell(tr, o.date);
+        cell(tr, o.customer.name);
+        cell(tr, LABELS[o.status] || o.status);
+        cell(tr, o.items.length, 'num');
+        cell(tr, money(o.items.reduce((s, i) => s + i.qty * i.price, 0)), 'num');
+        const actions = document.createElement('td');
+        const open = document.createElement('a');
+        open.href = `/api/orders/${o.id}/pdf`;
+        open.target = '_blank';
+        open.textContent = 'Открыть PDF';
+        const dl = document.createElement('a');
+        dl.href = `/api/orders/${o.id}/pdf?download=1`;
+        dl.textContent = 'Скачать PDF';
+        dl.style.marginLeft = '12px';
+        actions.append(open, dl);
+        tr.appendChild(actions);
+        body.appendChild(tr);
+      }
+    }
+
+    select.addEventListener('change', load);
+    load();
+  </script>
+</body>
+</html>
